@@ -19,10 +19,13 @@ const TKEY = "ibmath.token", CACHE = "ibmath-assets-v1";
 const getToken = () => { try { return localStorage.getItem(TKEY) || ""; } catch { return ""; } };
 // Sign-in mode (REMOTE.kind === "supabase"): invited Google accounts only; files come from a private Supabase bucket.
 const SBMODE = !!(REMOTE && REMOTE.kind === "supabase");
+// Open mode (REMOTE.open, user 2026-12-14: anyone with the link, no sign-in): files are read from the bucket with the
+// public key (own solution PDFs stay private); no study record, no Students screen, no Tag editor.
+const OPEN = SBMODE && !!REMOTE.open;
 const SB = SBMODE && window.supabase ? window.supabase.createClient(REMOTE.url, REMOTE.key, { auth: { flowType: "pkce" } }) : null;
 const me = { email: "", name: "", teacher: false, solutions: true }; // solutions: may this account see "Show my solution"
 let sbSession = null;
-const connected = () => SBMODE ? !!sbSession : !!getToken();
+const connected = () => SBMODE ? (OPEN || !!sbSession) : !!getToken();
 class AssetError extends Error {}
 function apiUrl(rel) {
   return `${REMOTE.apiBase}/repos/${REMOTE.owner}/${REMOTE.repo}/contents/${(REMOTE.base || "") + rel}?ref=${encodeURIComponent(REMOTE.ref)}`;
@@ -161,6 +164,7 @@ async function signInCard() {
 }
 
 async function connectCard() { // returns when connected (local mode: immediately)
+  if (OPEN) { me.solutions = false; return; }
   if (SBMODE) return signInCard();
   if (!REMOTE || getToken()) return;
   const card = $("connect"); card.hidden = false;
@@ -477,7 +481,7 @@ function setupRate(q, open) {
   $("rate-state").textContent = rateText(st);
 }
 function initRateUI() {
-  if (!SBMODE) return;
+  if (!SBMODE || !me.id) return;
   $("f-status-wrap").hidden = false;
   $("dock").addEventListener("click", async (e) => {
     if (!current) return;
@@ -1169,7 +1173,8 @@ function setupSettings() {
   $("notice-close").onclick = () => { $("notice").hidden = true; };
   if (window.IB_VERSION) { $("version").textContent = "Version: " + window.IB_VERSION; $("version").hidden = false; }
   $("conn-box").hidden = !REMOTE;
-  if (SBMODE) {
+  if (OPEN) $("disconnect").hidden = true;
+  else if (SBMODE) {
     $("conn-who").hidden = false;
     $("conn-who").textContent = `Signed in as ${me.name ? me.name + " (" + me.email + ")" : me.email}${me.teacher ? " · teacher" : ""}`;
     $("disconnect").textContent = "Sign out"; $("disconnect").onclick = signOut;
